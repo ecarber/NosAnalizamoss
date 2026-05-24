@@ -1,0 +1,235 @@
+---
+title: "Nos Analizamos"
+author: "Edu Carbó Bernardo"
+date: "2026-05-24"
+output:
+  pdf_document: default
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+```
+
+
+```{r}
+if (!require("pacman")) install.packages("pacman")
+pacman::p_load(tidyverse, GGally, reshape2, lubridate, tools)
+```
+
+```{r}
+
+# Cosas importantes: el fichero se llama NosAnalizamoss con dos s porque el de el laboratorio ya era así.
+
+## Apartado 3: Carga de datos
+
+datos <- read_delim("data/NosAutoanalizamos2022 - Hoja1.tsv", 
+                    delim = "\t", escape_double = FALSE, 
+                    trim_ws = TRUE, skip = 25)
+
+datos <- datos %>% rename_with(trimws)
+datos <- datos %>% filter(!is.na(.[[2]]) & .[[2]] != "")
+colnames(datos)[1] <- "FechaNac"
+
+```
+
+```{r}
+
+# Apartado 4
+datos <- datos %>% filter(Id != "martsobm")
+
+# Apartado 5
+limpiar_notas <- function(x) {
+  x <- str_replace_all(x, ",", ".") # Cambia comas por puntos
+  x <- ifelse(x == "NC", "3", x)    # Si es NC, le pone un 3
+  return(as.numeric(x))             # Lo convierte en número real
+}
+
+asignaturas <- c("ALG", "ANM", "FP", "DCS", "MD")
+datos <- datos %>% 
+  mutate(across(all_of(asignaturas), limpiar_notas))
+
+notas_finales <- datos %>% select(Id, all_of(asignaturas))
+save(notas_finales, file = "Notas.Rdata")
+
+#Apartado 6
+datos_long <- datos %>% 
+  select(Sex, Smoke, all_of(asignaturas)) %>% 
+  pivot_longer(cols = all_of(asignaturas), names_to = "Asignatura", values_to = "Nota")
+
+tabla_estadisticos <- datos_long %>% 
+  group_by(Asignatura) %>% 
+  summarise(
+    Minimo = min(Nota, na.rm = TRUE),
+    Percentil25 = quantile(Nota, 0.25, na.rm = TRUE),
+    Mediana = median(Nota, na.rm = TRUE),
+    Media = mean(Nota, na.rm = TRUE),
+    Desv_Tipica = sd(Nota, na.rm = TRUE),
+    Percentil75 = quantile(Nota, 0.75, na.rm = TRUE),
+    Maximo = max(Nota, na.rm = TRUE)
+  ) %>% 
+  mutate(across(where(is.numeric), ~ round(., 2)))
+
+knitr::kable(tabla_estadisticos)
+
+#Apartado 7
+ggpairs(datos, columns = asignaturas)
+
+#Apartado 8
+datos_num <- datos %>% select(all_of(asignaturas)) %>% drop_na()
+cov(datos_num)
+cor(datos_num, method = "pearson")
+cor(datos_num, method = "spearman")
+
+#Apartado 9 y 10
+datos_long <- datos_long %>% 
+  mutate(Sex = ifelse(Sex %in% c("M", "Masculino", "H", "Hombre"), "M", "F"))
+
+ggplot(datos_long, aes(x = Asignatura, y = Nota)) + 
+  geom_boxplot() + 
+  labs(title = "Boxplot General de Calificaciones")
+
+ggplot(datos_long, aes(x = Asignatura, y = Nota, fill = Sex)) + 
+  geom_boxplot() + 
+  labs(title = "Boxplot de Calificaciones por Sexo")
+
+#Apartado 11
+completos <- datos %>% 
+  filter(across(all_of(asignaturas), ~ !is.na(.))) %>% 
+  pivot_longer(cols = all_of(asignaturas), names_to = "Asignatura", values_to = "Nota")
+
+ggplot(completos, aes(x = Id, y = Nota, color = Asignatura, group = Asignatura)) +
+  geom_line() + 
+  geom_point() +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1)) +
+  labs(title = "Perfil de Notas de Alumnos con Expediente Completo")
+```
+
+```{r}
+library(tidyverse)
+
+
+datos2026 <- read_delim("data/NosAutoanalizamos2026 - NosAutoanalizamos (1).tsv", 
+                        delim = "\t", escape_double = FALSE, 
+                        trim_ws = TRUE, skip = 28)
+
+
+datos2026 <- datos2026 %>% filter(!is.na(.[[2]]) & .[[2]] != "")
+
+
+colnames(datos2026)[1] <- "FechaNac"
+
+
+datos2026 <- datos2026 %>%
+  mutate(
+    
+    Sex = case_when(
+      Sex %in% c("F", "Femenino", "Mujer") ~ "F",
+      Sex %in% c("M", "Masculino", "H", "Hombre") ~ "M",
+      TRUE ~ NA_character_
+    ),
+    
+    Age = as.numeric(str_replace_all(Age, ",", ".")),
+    Wr.Hnd = as.numeric(str_replace_all(Wr.Hnd, ",", ".")),
+    Height = as.numeric(str_replace_all(Height, ",", ".")),
+    Pulse = as.numeric(str_replace_all(Pulse, ",", ".")),
+    Hwork = as.numeric(str_replace_all(Hwork, ",", ".")),
+    
+    
+    Smoke = case_when(
+      Smoke %in% c("Si", "Sí", "S", "si") ~ "Si", 
+      Smoke %in% c("No", "N", "no") ~ "No", 
+      TRUE ~ NA_character_
+    )
+  )
+
+
+limpiar_notas <- function(x) {
+  x <- str_replace_all(x, ",", ".")
+  x <- ifelse(x %in% c("NC", "No Compensable"), "3", x)
+  x <- ifelse(x %in% c("NP", "NA", "na", "np"), NA_character_, x)
+  return(as.numeric(x))
+}
+
+asignaturas <- c("ALG", "ANM", "FP", "DCS", "MD")
+datos2026 <- datos2026 %>% mutate(across(all_of(asignaturas), limpiar_notas))
+```
+
+```{r}
+
+# 1. 
+edad_minima_2026 <- min(datos2026$Age, na.rm = TRUE)
+print(paste("Edad mínima 2026:", round(edad_minima_2026, 2)))
+
+# 2. 
+alumnos_trabajadores_2026 <- sum(datos2026$Hwork > 0, na.rm = TRUE)
+print(paste("Cantidad de alumnos que trabajan:", alumnos_trabajadores_2026))
+
+# 3. 
+tabla_tabaco_2026 <- table(datos2026$Sex, datos2026$Smoke)
+print(prop.table(tabla_tabaco_2026, 1) * 100)
+
+#Al calcular las proporciones relativas dentro de cada sexo, se observa que la prevalencia de fumadores es porcentualmente mayor en los hombres que en las mujeres, aunque en ambos colectivos la amplia mayoría son no fumadores, siguiendo la tendencia de 2022.
+
+# 4. 
+estadisticos_palmo_2026 <- datos2026 %>%
+  group_by(Sex) %>%
+  summarise(
+    Media_Palmo = mean(Wr.Hnd, na.rm = TRUE),
+    Varianza_Palmo = var(Wr.Hnd, na.rm = TRUE)
+  )
+print(estadisticos_palmo_2026)
+
+# 5. 
+test_lateralidad_2026 <- chisq.test(table(datos2026$Sex, datos2026$NW.Hnd))
+print(test_lateralidad_2026)
+
+# No existe ninguna relación estadística entre el sexo y la mano con la que se escribe debido a que el test de Chi-cuadrado muestra que ambas variables son independientes ($p > 0.05$), repitiendo el mismo patrón que en 2022.
+
+# 6. 
+test_correlacion_2026 <- cor.test(datos2026$Height, datos2026$Wr.Hnd, method = "pearson")
+print(test_correlacion_2026)
+
+#Existe una relación lineal directa y estadísticamente significativa entre la altura y el palmo de la mano ($p < 0.05$), confirmando que a mayor estatura el alumno tiende a tener un palmo más grande de forma idéntica a lo observado en 2022.
+
+# 7. 
+mediana_alt <- median(datos2026$Height, na.rm = TRUE)
+mad_alt <- mad(datos2026$Height, na.rm = TRUE)
+
+lim_inferior <- mediana_alt - 3 * mad_alt
+lim_superior <- mediana_alt + 3 * mad_alt
+
+outliers_altura <- datos2026 %>%
+  filter(Height < lim_inferior | Height > lim_superior) %>%
+  select(Id, Sex, Height)
+print(outliers_altura)
+
+# 8. 
+media_fp_2026 <- mean(datos2026$FP, na.rm = TRUE)
+print(paste("Media global de FP para imputación:", round(media_fp_2026, 2)))
+
+# Si queremos realizar una imputación generalizada en FP, el valor que deberíamos utilizar es la media aritmética global de todas las notas válidas tras limpiar los errores y los "NC".
+
+# 9. 
+datos2026 <- datos2026 %>%
+  mutate(PulseCat = ifelse(Pulse >= 65, "PulseH", "PulseL"))
+
+medias_pulse_fp <- datos2026 %>%
+  group_by(PulseCat) %>%
+  summarise(Media_FP_Grupo = mean(FP, na.rm = TRUE))
+print(medias_pulse_fp)
+
+#Para imputar por casos similares, utilizaríamos dos valores distintos correspondientes a las notas medias de FP calculadas de forma independiente para cada subgrupo (PulseH y PulseL), refinando así el método plano usado en 2022.
+
+# 10. 
+test_pulso_alg_2026 <- cor.test(datos2026$Pulse, datos2026$ALG, method = "pearson")
+print(test_pulso_alg_2026)
+
+#La frase es completamente falsa porque el test de Pearson demuestra que la correlación real en los datos es nula ($p > 0.05$) y, metodológicamente, el pulso cardiovascular no influye en las capacidades cognitivas necesarias para el Álgebra en ninguna de las dos promociones.
+```
+
+
+
+
+
+
